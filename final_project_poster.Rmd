@@ -1,0 +1,178 @@
+---
+pagetitle: "Final Project Poster"
+output:
+  pdf_document:
+    fig_caption: false
+    keep_tex: false
+geometry: "paperwidth=48in, paperheight=36in, margin=1.2in"
+header-includes:
+  - \usepackage{multicol}
+  - \usepackage{anyfontsize}
+  - \usepackage{xcolor}
+  - \usepackage[most]{tcolorbox}
+  - \usepackage{booktabs}
+bibliography: references.bib
+nocite: |
+  @doyle2007determinants, @doyle2007accruals, @ashbaugh2008effect, @kothari2005performance, @petersen2009estimating, @beneish2008internal, @data_auditanalytics, @data_compustat, @data_crsp, @data_ibes
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                      fig.align = 'center', out.width = '100%', dev = 'pdf')
+library(tidyverse)
+
+res_file <- file.path('data', 'poster_results.rds')
+if (!file.exists(res_file)) stop('Knit report.Rmd first: it creates ', res_file)
+r <- readRDS(res_file)
+
+fmt <- function(x, d = 3) formatC(x, format = 'f', digits = d, big.mark = ',')
+num <- function(x) formatC(x, format = 'd', big.mark = ',')
+pct <- function(x, d = 1) paste0(formatC(100 * x, format = 'f', digits = d), '%')
+pv  <- function(p) ifelse(is.na(p), 'n/a',
+                          ifelse(p < 0.001, '< 0.001',
+                                 paste('=', formatC(p, format = 'f', digits = 3))))
+is_sig <- function(p) !is.na(p) & p < 0.10
+theme_set(theme_bw(base_size = 34))
+hku <- '#024638'; accent <- '#B5121B'
+
+eff <- r$effects
+g <- function(lbl, col) eff[[col]][eff$label == lbl]
+logit_auc <- r$perf$AUC[r$perf$Model == 'Logit: all predictors']
+naive_auc <- r$perf$AUC[r$perf$Model == 'Naive: prior-year MW only']
+logit_sens <- r$perf$Sensitivity[r$perf$Model == 'Logit: all predictors']
+logit_spec <- r$perf$Specificity[r$perf$Model == 'Logit: all predictors']
+res_low <- r$res_rate < 0.02
+
+tex <- function(x) gsub('%', '\\%', x, fixed = TRUE)
+```
+
+```{=latex}
+\definecolor{hku}{HTML}{024638}
+\definecolor{accent}{HTML}{B5121B}
+\definecolor{soft}{HTML}{E8F0EE}
+\pagestyle{empty}
+\thispagestyle{empty}
+\newcommand{\bmc}{\begin{multicols}{3}}
+\newcommand{\emc}{\end{multicols}}
+\setlength{\columnsep}{1.3in}
+\setlength{\columnseprule}{0pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.25in}
+\newcommand{\psec}[1]{\vspace{0.3in}\begin{tcolorbox}[colback=hku,colframe=hku,boxrule=0pt,arc=4pt,left=12pt,top=6pt,bottom=6pt]\color{white}\fontsize{46}{54}\selectfont\bfseries #1\end{tcolorbox}\vspace{0.1in}}
+\newcommand{\statbox}[2]{\begin{tcolorbox}[colback=soft,colframe=hku,boxrule=3pt,arc=6pt,halign=center,valign=center,height=3.1in]{\fontsize{80}{90}\selectfont\bfseries\color{accent}#1\par}\vspace{8pt}{\fontsize{32}{38}\selectfont #2\par}\end{tcolorbox}}
+```
+
+\begin{tcolorbox}[colback=hku,colframe=hku,boxrule=0pt,arc=6pt,left=30pt,right=30pt,top=24pt,bottom=24pt]
+\color{white}
+{\fontsize{92}{104}\selectfont\bfseries Internal Control Weaknesses, Restatements,\\[6pt] Earnings Management, and Analyst Forecasts\par}
+\vspace{18pt}
+{\fontsize{44}{52}\selectfont [So Yau Ting Justin 3036239322] \quad\textbullet\quad [Name 2] \hfill ACCT 3112 Accounting Data Management and Analytics \quad|\quad HKU Business School\par}
+\end{tcolorbox}
+
+\vspace{0.2in}
+
+\begin{tcbraster}[raster columns=4, raster equal height, raster column skip=0.6in]
+\statbox{`r num(r$n_panel)`}{U.S. firm-years, FY`r r$fy0`--`r r$fy1` (`r num(r$n_firms)` firms)}
+\statbox{`r tex(pct(r$mw_rate))`}{of firm-years report a material weakness}
+\statbox{`r tex(paste0(ifelse(g('|DA|: material weakness', 'rel') > 0, '+', ''), pct(g('|DA|: material weakness', 'rel'), 0)))`}{larger absolute discretionary accruals for MW firm-years}
+\statbox{`r fmt(logit_auc, 2)`}{out-of-sample AUC for predicting a weakness}
+\end{tcbraster}
+
+\fontsize{33}{43}\selectfont
+
+\bmc
+
+\psec{Research questions}
+
+Section 404 of the Sarbanes-Oxley Act requires firms to report whether their **internal control over financial reporting** is effective. A **material weakness (MW)** signals that controls may fail to prevent a material misstatement. A **restatement** shows that one actually occurred. 
+
+What to be inspected:
+1. Do MW firms and restated fiscal years show **more earnings management**?
+2. Do **analysts** find these firms harder to forecast?
+3. Does the stock market **price in** the SOX 404 disclosure, and can public data **predict** weaknesses?
+
+\psec{Data and sample}
+
+- **Audit Analytics** SOX 404 reports and non-reliance restatements, **Compustat** fundamentals; **CRSP** monthly returns, and **I/B/E/S** consensus EPS forecasts.
+- Linked by CIK $\rightarrow$ GVKEY $\rightarrow$ PERMNO $\rightarrow$ I/B/E/S ticker, using **date-range joins** so each firm year gets the identifier valid at fiscal year-end. The code stops if any merge duplicates firm years.
+- Non-financial, non-utility firms with total assets $\geq$ USD `r r$min_assets`m: **`r num(r$n_panel)` firm-years**, **`r num(r$n_firms)` firms**.
+- `r pct(r$mw_rate)` of firm-years report an MW, `r pct(r$res_rate, 1)` fall in a later-restated period.
+
+```{r rates, fig.width = 13, fig.height = 7.5}
+r$rates %>%
+  select(fyear, `Material weakness`, `Restated year` = `Restated fiscal year`) %>%
+  pivot_longer(-fyear) %>%
+  ggplot(aes(fyear, value, color = name)) +
+  geom_line(linewidth = 2.2) + geom_point(size = 5) +
+  scale_y_continuous(labels = scales::percent, limits = c(0, NA)) +
+  scale_color_manual(values = c(hku, accent)) +
+  labs(x = 'Fiscal year', y = 'Share of firm-years', color = NULL,
+       title = 'MW and restatement rates over time') +
+  theme(legend.position = 'bottom', plot.title.position = 'plot')
+```
+
+\columnbreak
+
+\psec{Method}
+
+**Earnings management:** absolute discretionary accruals $|DA|$ from the performance-adjusted modified Jones model, estimated by industry-year (Kothari et al. 2005).
+
+**Analyst difficulty:** forecast error $|$actual $-$ median$|$/price, dispersion (std./price), and analyst following, from the last consensus before the earnings announcement.
+
+**Market:** 12-month buy-and-hold market-adjusted return (BHAR) starting 4 months after fiscal year-end`r if (isTRUE(r$has_delist)) ', including delisting returns' else ''`.
+
+All regressions: OLS with year and industry fixed effects. Controls for size, ROA, loss, leverage, growth, market-to-book, and return volatility for analysts. **Standard errors clustered by firm**.
+
+\psec{Key results}
+
+```{r coefplot, fig.width = 13, fig.height = 9.5}
+eff %>%
+  mutate(label = factor(label, levels = rev(label)),
+         sig = if_else(p < 0.05, 'p < 0.05', 'p >= 0.05')) %>%
+  ggplot(aes(x = rel, y = label)) +
+  geom_vline(xintercept = 0, linetype = 'dashed', color = 'grey40') +
+  geom_errorbar(aes(xmin = lo, xmax = hi), width = 0.25, linewidth = 1.6,
+                color = hku, orientation = 'y') +
+  geom_point(aes(shape = sig), size = 8, color = accent) +
+  scale_shape_manual(values = c('p < 0.05' = 16, 'p >= 0.05' = 1), drop = FALSE) +
+  scale_x_continuous(labels = scales::percent) +
+  labs(x = 'Coefficient as % of the outcome mean, 95% CI', y = NULL, shape = NULL,
+       title = 'Estimated effects') +
+  theme(plot.title.position = 'plot', legend.position = 'bottom')
+```
+
+- **|DA|:** MW firm-years `r pct(g('|DA|: material weakness', 'rel'))` of the mean (p `r pv(g('|DA|: material weakness', 'p'))`); restated years `r pct(g('|DA|: restated year', 'rel'))` (p `r pv(g('|DA|: restated year', 'p'))`).
+- **Forecast error:** MW `r pct(g('Forecast error: MW', 'rel'))` (p `r pv(g('Forecast error: MW', 'p'))`); restated `r pct(g('Forecast error: restated', 'rel'))` (p `r pv(g('Forecast error: restated', 'p'))`).
+- **Dispersion:** MW `r pct(g('Dispersion: MW', 'rel'))` (p `r pv(g('Dispersion: MW', 'p'))`).
+- **Returns:** MW firms' 12-month BHAR differs by `r fmt(100 * r$k_mw_rt['b'], 2)` pp (p `r pv(r$k_mw_rt['p'])`); `r fmt(100 * r$k_mw_rt5['b'], 2)` pp for stocks priced $\geq$ \$5.
+
+\columnbreak
+
+\psec{Predicting material weaknesses}
+
+Using only information available before the SOX 404 report, such as prior-year MW, prior-year accounting data, restatements announced during the year. A logit trained on FY`r r$train_years[1]`--`r r$train_years[2]` reaches an **out-of-sample AUC of `r fmt(logit_auc, 3)`** on FY`r r$test_years[1]`--`r r$test_years[2]`, versus `r fmt(naive_auc, 3)` for a naive model using prior-year MW alone. At the base-rate cut-off it flags `r pct(logit_sens, 0)` of weaknesses while clearing `r pct(logit_spec, 0)` of other firms. Prior-year MW is the strongest predictor (odds ratio `r fmt(r$or_mw_lag, 1)`), implying that control problems persist.
+
+\psec{Takeaways}
+
+- Material weaknesses are `r ifelse(is_sig(g('|DA|: material weakness', 'p')) & g('|DA|: material weakness', 'b') > 0, 'associated with significantly larger', 'not robustly associated with larger')` discretionary accruals after controlling for firm characteristics. Restated years are `r ifelse(is_sig(g('|DA|: restated year', 'p')) & g('|DA|: restated year', 'b') > 0, 'too', 'not significantly different')`.
+- Analysts' forecasts for MW firms are `r ifelse(is_sig(g('Forecast error: MW', 'p')), ifelse(g('Forecast error: MW', 'b') > 0, 'significantly less', 'significantly more'), 'not significantly less')` accurate, and fewer analysts follow them.
+- `r ifelse(is_sig(r$k_mw_rt['p']), 'Post-disclosure returns differ significantly, which is hard to reconcile with full pricing at disclosure and calls for tests of risk versus mispricing.', 'No significant post-disclosure return difference: the market appears to price SOX 404 information when it is released.')`
+
+**Limitations:** 
+
+- Our results are associations, not causal effects.
+- Accrual models are noisy.
+- Small firms' MW reports are not auditor-verified`r if (res_low) ', restatement coverage is limited' else ''`.
+
+\psec{How we used R}
+
+`DBI`/`RPostgres` SQL queries to WRDS $\rightarrow$ `dplyr` cleaning and **inequality joins** (`join_by`) with uniqueness checks $\rightarrow$ grouped `lm()` for industry-year accrual models $\rightarrow$ `sandwich`/`lmtest` clustered inference $\rightarrow$ `glm`, `glmnet`, `pROC` and `caret` for prediction $\rightarrow$ `ggplot2`, `stargazer`, `kableExtra` and R Markdown for a fully reproducible report and poster.
+
+\psec{Selected references}
+
+\fontsize{22}{27}\selectfont
+
+::: {#refs}
+:::
+
+\emc
